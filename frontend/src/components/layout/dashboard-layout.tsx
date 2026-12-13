@@ -12,7 +12,7 @@ import {
   PopoverContent,
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { Bell, User, Settings, LogOut, Sparkles, Clock, ChevronRight } from "lucide-react";
+import { Bell, User, Settings, LogOut, Sparkles, Clock, ChevronRight, ShieldCheck } from "lucide-react";
 
 interface Notification {
   id: string;
@@ -73,6 +73,10 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
         .toUpperCase()
     : "U";
 
+  const visibleNavItems = session?.user?.isAdmin
+    ? [...navItems, { label: "Admin", href: "/admin/users" }]
+    : navItems;
+
   async function fetchNotifications() {
     try {
       const res = await fetch("/api/notifications");
@@ -120,7 +124,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             </Link>
 
             <nav className="hidden lg:flex items-center gap-8">
-              {navItems.map((item) => {
+              {visibleNavItems.map((item) => {
                 const isActive = pathname === item.href || (item.href !== "/dashboard" && pathname.startsWith(item.href.split("#")[0]));
                 return (
                   <Link
@@ -250,6 +254,15 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
                     <p className="text-xs text-muted-foreground truncate">{session?.user?.email || ""}</p>
                   </div>
                   <div className="p-1">
+                    {session?.user?.isAdmin && (
+                      <button
+                        onClick={() => router.push("/admin/users")}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors text-left"
+                      >
+                        <ShieldCheck className="h-4 w-4" />
+                        Admin
+                      </button>
+                    )}
                     <button
                       onClick={() => router.push("/profile")}
                       className="w-full flex items-center gap-2 px-3 py-2 text-sm rounded-md hover:bg-accent transition-colors text-left"

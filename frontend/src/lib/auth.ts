@@ -5,6 +5,7 @@ import Credentials from "next-auth/providers/credentials";
 import { PrismaAdapter } from "@auth/prisma-adapter";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
+import { isAdminEmail } from "@/lib/admin";
 import { normalizeEmail } from "@/lib/validators";
 
 // Fixed dummy hash so a missing user still costs one bcrypt compare.
@@ -83,11 +84,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (user) {
         token.id = user.id;
       }
+      // Recomputed each call, so allowlist changes apply without re-login.
+      token.isAdmin = isAdminEmail(token.email);
       return token;
     },
     async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string;
+        session.user.isAdmin = token.isAdmin === true;
       }
       return session;
     },
