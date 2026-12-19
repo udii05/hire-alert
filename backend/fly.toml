@@ -1,5 +1,5 @@
 app = "hire-alert-backend-uc"
-primary_region = "bom"
+primary_region = "iad"
 
 [build]
   dockerfile = "Dockerfile"
