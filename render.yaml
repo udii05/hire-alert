@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: hire-alert-backend
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DEBUG
+        value: "false"
+      - key: ALLOWED_ORIGINS
+        value: "https://hire-alert.vercel.app,http://localhost:3000"
+      - key: APP_URL
+        value: "https://hire-alert.vercel.app"
+      - key: REDIS_URL
+        value: "redis://localhost:6379/0"
+      # Secrets: Render prompts you to paste these when creating the Blueprint
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_URL_SYNC
+        sync: false
+      - key: BACKEND_API_KEY
+        sync: false
