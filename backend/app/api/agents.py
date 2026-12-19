@@ -48,6 +48,16 @@ class WorkflowStatus(BaseModel):
     progress: Optional[dict] = None
 
 
+@router.get("/running")
+async def refresh_running():
+    """Whether a background refresh workflow is currently running.
+
+    The frontend polls this after triggering a refresh so it can wait for the
+    pipeline to finish before re-fetching opportunities.
+    """
+    return {"running": _refresh_running}
+
+
 @router.post("/trigger")
 async def trigger_workflow(
     request: TriggerWorkflow,

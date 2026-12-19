@@ -46,16 +46,18 @@ class RecommendationAgent(BaseAgent):
 
         threshold = settings.match_threshold
 
-        # User's SAVED applications carry fit scores
+        # Fit scores live on the user's SCORED application rows (created by the
+        # AI matching agent); rows a user acted on (saved/applied/etc.) keep
+        # their score too, so read every scored row for this user.
         app_result = await db.execute(
             select(Application).where(
                 and_(
                     Application.userId == user_id,
-                    Application.status == "SAVED",
+                    Application.fitScore.isnot(None),
                 )
             )
         )
-        saved_apps = {a.opportunityId: a for a in app_result.scalars().all()}
+        scored_apps = {a.opportunityId: a for a in app_result.scalars().all()}
 
         # Exclude everything the user rejected/applied to
         excluded_result = await db.execute(
@@ -79,7 +81,7 @@ class RecommendationAgent(BaseAgent):
         for opp in opportunities:
             if opp.id in excluded_ids:
                 continue
-            app = saved_apps.get(opp.id)
+            app = scored_apps.get(opp.id)
             fit_score = app.fitScore if app and app.fitScore is not None else 0
 
             # Gate: only share jobs with >= 75% match

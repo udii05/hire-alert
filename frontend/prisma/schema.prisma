@@ -33,6 +33,8 @@ enum ApplicationStatus {
   REJECTED
   NOT_INTERESTED
   ARCHIVED
+  // Fit-score row created by the AI matching agent (not a user action)
+  SCORED
 }
 
 enum ExperienceLevel {

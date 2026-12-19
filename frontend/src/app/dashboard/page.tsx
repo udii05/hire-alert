@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { triggerRefreshAndWait } from "@/lib/refresh";
 import { Opportunity, ApplicationStatus, DashboardStats } from "@/lib/types";
 import { AgentBox } from "@/components/dashboard/agent-box";
 
@@ -316,6 +317,15 @@ export default function DashboardPage() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    try {
+      const result = await triggerRefreshAndWait();
+      if (!result.ok) {
+        toast.error(result.message || "Could not start the AI agents");
+      }
+    } catch (error) {
+      console.error("Refresh failed:", error);
+      toast.error("Refresh failed");
+    }
     await Promise.all([
       fetchRecommendedOpportunities(),
       fetchStats(),
@@ -324,7 +334,7 @@ export default function DashboardPage() {
     ]);
     setLastRefreshedAt(Date.now());
     setIsRefreshing(false);
-    toast.success("Dashboard refreshed! Found new opportunities.");
+    toast.success("Fresh opportunities fetched");
   };
 
   if (status === "loading" || isLoading) {

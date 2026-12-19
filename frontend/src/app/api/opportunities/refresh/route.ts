@@ -4,6 +4,36 @@ import { auth } from "@/lib/auth";
 // Allow enough time for the backend to wake from a cold start (Render free).
 export const maxDuration = 60;
 
+// Polled by the UI after POST to know when the background workflow finished.
+export async function GET() {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const backendUrl =
+      process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
+
+    try {
+      const res = await fetch(`${backendUrl}/api/agents/running`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return NextResponse.json({ running: Boolean(data.running) });
+      }
+    } catch (error) {
+      console.error("Failed to read backend running state:", error);
+    }
+
+    return NextResponse.json({ running: false });
+  } catch {
+    return NextResponse.json({ running: false });
+  }
+}
+
 export async function POST() {
   try {
     const session = await auth();

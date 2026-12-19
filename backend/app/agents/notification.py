@@ -46,14 +46,15 @@ class NotificationAgent(BaseAgent):
         now = datetime.utcnow()
         threshold = settings.match_threshold
 
-        # Candidate opportunities: user's SAVED applications with fit score
+        # Candidate opportunities: user's scored applications with fit score
+        # (SCORED = auto-scored by AI matching; SAVED = explicitly saved)
         result = await db.execute(
             select(Application, Opportunity)
             .join(Opportunity, Application.opportunityId == Opportunity.id)
             .where(
                 and_(
                     Application.userId == user_id,
-                    Application.status == "SAVED",
+                    Application.status.in_(["SCORED", "SAVED"]),
                     Application.fitScore >= threshold,
                 )
             )

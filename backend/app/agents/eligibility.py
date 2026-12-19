@@ -34,9 +34,17 @@ class EligibilityAgent(BaseAgent):
 
         is_student = self._is_student(profile)
 
-        # All active opportunities the user hasn't acted on yet
+        # Opportunities the user already acted on (or that were decided in a
+        # previous run). Auto-scored rows (SCORED / SAVED) are re-evaluated.
         acted_result = await db.execute(
-            select(Application.opportunityId).where(Application.userId == user_id)
+            select(Application.opportunityId).where(
+                and_(
+                    Application.userId == user_id,
+                    Application.status.in_(
+                        ["APPLIED", "REJECTED", "NOT_INTERESTED", "ARCHIVED"]
+                    ),
+                )
+            )
         )
         acted_ids = {r[0] for r in acted_result.fetchall()}
 

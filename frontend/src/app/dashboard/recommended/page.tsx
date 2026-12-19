@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { triggerRefreshAndWait } from "@/lib/refresh";
 import { Opportunity, ApplicationStatus } from "@/lib/types";
 
 const MIN_FIT_SCORE = 75;
@@ -155,10 +156,35 @@ export default function RecommendedPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [opportunities, setOpportunities] = useState<OpportunityWithApp[]>([]);
+  const [profileIncomplete, setProfileIncomplete] = useState(false);
 
   const fetchRecommendedOpportunities = useCallback(async () => {
     try {
-      const res = await fetch(`/api/opportunities?minFitScore=${MIN_FIT_SCORE}&limit=20`);
+      // Personalized recommendations need profile data (skills / preferred roles).
+      // Without it every fit score stays below the threshold — show all fresh
+      // active opportunities instead of an empty page.
+      let fallback = false;
+      try {
+        const pRes = await fetch("/api/profile");
+        if (pRes.ok) {
+          const pData = await pRes.json();
+          const p = pData.profile;
+          const hasProfileData = Boolean(
+            p &&
+              ((Array.isArray(p.skills) && p.skills.length > 0) ||
+                (Array.isArray(p.preferredRoles) && p.preferredRoles.length > 0))
+          );
+          fallback = !hasProfileData;
+          setProfileIncomplete(fallback);
+        }
+      } catch {
+        // ignore profile check errors and use the default query
+      }
+
+      const url = fallback
+        ? "/api/opportunities?limit=20"
+        : `/api/opportunities?minFitScore=${MIN_FIT_SCORE}&limit=20`;
+      const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         setOpportunities(data.opportunities || []);
@@ -180,19 +206,19 @@ export default function RecommendedPage() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const res = await fetch("/api/opportunities/refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (res.ok) {
-        toast.success("AI agents triggered! Scanning sources...");
+      const result = await triggerRefreshAndWait();
+      if (!result.ok) {
+        toast.error(result.message || "Could not start the AI agents");
+      } else {
+        await fetchRecommendedOpportunities();
+        toast.success("Fresh opportunities fetched");
       }
     } catch (error) {
       console.error("Failed to trigger refresh:", error);
+      toast.error("Refresh failed");
+    } finally {
+      setIsRefreshing(false);
     }
-    await fetchRecommendedOpportunities();
-    setIsRefreshing(false);
   };
 
   async function handleApply(opportunityId: string) {
@@ -257,7 +283,9 @@ export default function RecommendedPage() {
         <div>
           <h1 className="text-2xl font-bold font-heading tracking-tight">Recommended For You</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            AI-curated opportunities with {">="}{MIN_FIT_SCORE}% profile match
+            {profileIncomplete
+              ? "Fresh opportunities — complete your profile to get AI-curated matches"
+              : `AI-curated opportunities with >=${MIN_FIT_SCORE}% profile match`}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -277,6 +305,17 @@ export default function RecommendedPage() {
           </Button>
         </div>
       </div>
+
+      {profileIncomplete && (
+        <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3">
+          <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+          <p className="text-xs text-muted-foreground">
+            Your profile has no skills or preferred roles yet, so fit scores are low. Showing all fresh
+            opportunities — complete your profile to unlock personalized {">="}
+            {MIN_FIT_SCORE}% matches.
+          </p>
+        </div>
+      )}
 
       {opportunities.length === 0 ? (
         <Card glass>

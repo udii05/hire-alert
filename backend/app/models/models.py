@@ -37,6 +37,9 @@ class ApplicationStatus(str, enum.Enum):
     REJECTED = "REJECTED"
     NOT_INTERESTED = "NOT_INTERESTED"
     ARCHIVED = "ARCHIVED"
+    # Internal status for fit-score rows created by the AI matching agent.
+    # These are not user actions (never shown as "saved" applications).
+    SCORED = "SCORED"
 
 
 class ExperienceLevel(str, enum.Enum):

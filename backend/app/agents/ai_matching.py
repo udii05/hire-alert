@@ -13,7 +13,8 @@ class AIMatchingAgent(BaseAgent):
     """
     AI matching agent: scores each active opportunity against the user's
     profile (skills, roles, education, location, experience) and stores the
-    fit score on the user's SAVED application row.
+    fit score on the user's SCORED application row (an internal status that
+    is not a user action — it never appears as "saved" in the UI).
     """
 
     def __init__(self):
@@ -119,7 +120,7 @@ class AIMatchingAgent(BaseAgent):
                 id=str(uuid.uuid4()),
                 userId=user_id,
                 opportunityId=opportunity_id,
-                status="SAVED",
+                status="SCORED",
                 fitScore=fit_score,
                 matchedSkills=matched_skills,
                 missingSkills=missing_skills,

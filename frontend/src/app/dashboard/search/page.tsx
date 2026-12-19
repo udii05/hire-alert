@@ -33,9 +33,8 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { triggerRefreshAndWait } from "@/lib/refresh";
 import { Opportunity, ApplicationStatus } from "@/lib/types";
-
-const MIN_FIT_SCORE = 75;
 
 type Priority = "HIGH" | "MEDIUM" | "LOW";
 
@@ -176,6 +175,17 @@ export default function SearchPage() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
+    try {
+      const result = await triggerRefreshAndWait();
+      if (!result.ok) {
+        toast.error(result.message || "Could not start the AI agents");
+      } else {
+        toast.success("Fresh opportunities fetched");
+      }
+    } catch (error) {
+      console.error("Refresh failed:", error);
+      toast.error("Refresh failed");
+    }
     await handleSearch();
     setIsRefreshing(false);
   };
@@ -184,7 +194,7 @@ export default function SearchPage() {
     setIsSearching(true);
     try {
       const params = new URLSearchParams({ limit: "50", excludeApplied: "true" });
-      if (searchQuery) params.set("q", searchQuery);
+      if (searchQuery) params.set("search", searchQuery);
       if (typeFilter !== "ALL") params.set("type", typeFilter);
       if (locationFilter !== "ALL") params.set("location", locationFilter);
       if (priorityFilter !== "ALL") params.set("priority", priorityFilter);
@@ -291,7 +301,8 @@ export default function SearchPage() {
           <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3 mb-4">
             <ShieldCheck className="h-4 w-4 text-primary mt-0.5 shrink-0" />
             <p className="text-xs text-muted-foreground">
-              Only opportunities with a <span className="font-semibold text-foreground">{MIN_FIT_SCORE}%+</span> profile match are shown to help you find the best-fit roles.
+              Browse every active opportunity. Use the filters to narrow results, or check{" "}
+              <span className="font-semibold text-foreground">Recommended</span> for AI-curated matches.
             </p>
           </div>
 
