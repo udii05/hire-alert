@@ -1,7 +1,6 @@
 import logging
-import uuid
 from typing import Optional
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.database import get_db
@@ -11,6 +10,31 @@ from app.core.security import verify_api_key
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/agents", tags=["agents"])
+
+# In-process guard so rapid refresh clicks don't start overlapping workflows.
+_refresh_running = False
+
+
+async def _run_workflow(user_id: str, workflow_type: str) -> None:
+    """Run the orchestrator in the background with its own DB session."""
+    global _refresh_running
+    try:
+        from app.models.database import async_session
+
+        orchestrator = OrchestratorAgent()
+        async with async_session() as db:
+            result = await orchestrator.execute(
+                db, user_id=user_id, workflow_type=workflow_type
+            )
+        logger.info(
+            "Background workflow %s finished: %s",
+            workflow_type,
+            result.get("overall_status"),
+        )
+    except Exception as e:
+        logger.error(f"Background workflow failed: {e}", exc_info=True)
+    finally:
+        _refresh_running = False
 
 
 class TriggerWorkflow(BaseModel):
@@ -27,28 +51,29 @@ class WorkflowStatus(BaseModel):
 @router.post("/trigger")
 async def trigger_workflow(
     request: TriggerWorkflow,
-    db: AsyncSession = Depends(get_db),
+    background_tasks: BackgroundTasks,
     _: bool = Depends(verify_api_key),
 ):
-    """Trigger the full AI agent workflow for a user."""
-    try:
-        orchestrator = OrchestratorAgent()
-        result = await orchestrator.execute(
-            db,
-            user_id=request.user_id,
-            workflow_type=request.workflow_type,
-        )
+    """Trigger the full AI agent workflow for a user.
 
+    The workflow takes minutes, so it runs in the background and this endpoint
+    responds immediately. Existing opportunities are upserted (updated in
+    place), new ones are inserted, and expired ones are deactivated.
+    """
+    global _refresh_running
+    if _refresh_running:
         return {
             "success": True,
-            "workflow_id": orchestrator.log_id,
-            "result": result,
+            "running": True,
+            "message": "A refresh is already in progress",
         }
-    except Exception as e:
-        logger.error(f"Workflow trigger failed: {e}")
-        raise HTTPException(
-            status_code=500, detail=f"Workflow execution failed: {str(e)}"
-        )
+    _refresh_running = True
+    background_tasks.add_task(_run_workflow, request.user_id, request.workflow_type)
+    return {
+        "success": True,
+        "running": True,
+        "message": "Refresh started",
+    }
 
 
 @router.get("/status/{log_id}")
