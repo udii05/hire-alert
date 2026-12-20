@@ -16,6 +16,7 @@ Hire Alert covers full-time roles, internships, hackathons, competitions, schola
 - [Data Sources](#data-sources)
 - [Technology Stack](#technology-stack)
 - [Getting Started](#getting-started)
+- [Deployment](#deployment)
 - [Configuration](#configuration)
 - [Matching and Priority Logic](#matching-and-priority-logic)
 - [Project Structure](#project-structure)
@@ -85,7 +86,7 @@ Both the frontend (via Prisma) and the backend agents (via SQLAlchemy models) re
 
 ## Agent Pipeline
 
-Triggered on demand from the dashboard ("Scan Jobs") or by the background scheduler:
+Triggered on demand from the **Search** tab (**Scan Jobs** — the only scan button in the app) or by the background scheduler:
 
 ```
 Job Discovery -> Database Update -> Duplicate Removal -> Eligibility
@@ -101,6 +102,15 @@ Job Discovery -> Database Update -> Duplicate Removal -> Eligibility
 | AIMatchingAgent | Compute the 0-100 fit score |
 | RecommendationAgent | Retain only opportunities at or above the 75% threshold |
 | NotificationAgent | Emit in-app alerts and priority-based email notifications |
+
+**How the scan button works**
+
+- **Scan Jobs** lives only in the **Search** tab.
+- Clicking it calls `POST /api/opportunities/refresh` → the backend starts the pipeline in the background and responds immediately. The UI then polls the running state (`GET /api/opportunities/refresh`) until the workflow finishes (~30 s) and reloads the list.
+- The pipeline **upserts** by `(source, sourceId)`: existing opportunities are updated in place (never duplicated), new ones are added, and expired ones are deactivated.
+- **Search shows every active opportunity** regardless of profile match.
+- **Recommended is profile-filtered**: `AIMatchingAgent` scores every active opportunity against the user's profile (preferred roles, preferred locations, skills/keywords, education, experience, interests) and the Recommended board shows only opportunities scoring **≥ 75**.
+- Fit scores are stored on internal `SCORED` application rows — they are **not** user actions. The Saved / Applied / Rejected boards only reflect things the user actually did.
 
 ---
 
@@ -176,9 +186,24 @@ python -m uvicorn app.main:app --port 8000   # http://localhost:8000/docs
 ### First-Run Flow
 
 1. Open http://localhost:3000 and register, or sign in with Google or GitHub.
-2. Complete the profile: skills, preferred roles, education, and interests.
-3. From the dashboard, select **Scan Jobs** to run the agent pipeline.
-4. Review the curated board with priority tiers and fit scores. Apply, reject, or un-reject as needed.
+2. Complete the profile: skills, preferred role type, preferred locations, keywords/interests, education.
+3. Open the **Search** tab and select **Scan Jobs** — this runs the full agent pipeline and then lists **all active opportunities**.
+4. Open **Recommended** — the agent's profile-filtered picks (fit score ≥ 75) based on your preferred roles, locations, keywords, and other profile fields.
+5. Apply, save, or reject opportunities; track them from the dashboard boards.
+
+---
+
+## Deployment
+
+| Part | Hosted on | Notes |
+|---|---|---|
+| Frontend (Next.js) | Vercel — https://hire-alert.vercel.app | Auto-deploys from `main` |
+| Backend (FastAPI) | Render — free Docker web service (`render.yaml`) | Free plan spins down after 15 min idle; a keep-alive ping on `/health` keeps it warm |
+| Database | Neon PostgreSQL | Prisma schema pushed with `prisma db push` |
+
+- Backend env: `DATABASE_URL` (asyncpg URL), `DATABASE_URL_SYNC`, `BACKEND_API_KEY` (must equal the frontend value), `ALLOWED_ORIGINS`, `DEBUG=false`.
+- Frontend env: `DATABASE_URL` (Neon), `AUTH_SECRET`, `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET`, `NEXT_PUBLIC_BACKEND_URL` (the Render URL — public/Config, not Sensitive), `BACKEND_API_KEY`, `ADMIN_EMAILS`.
+- **Scan Jobs** → `POST /api/opportunities/refresh` → Vercel calls the Render backend `POST /api/agents/trigger` with the shared API key → the pipeline runs in the background → the UI polls the running state and then reloads the list.
 
 ---
 
@@ -241,7 +266,14 @@ When SMTP is disabled, alerts remain available in-app.
 
 Skills are aggregated across all profile categories (languages, frameworks, databases, cloud, AI/ML, and more). Weights and thresholds are configurable.
 
-**Eligibility rule:** only opportunities with a fit score of 75 or above are displayed, in both the "For You" board and search results. Sub-threshold opportunities are treated as ineligible and hidden.
+**Where the fit score applies:**
+
+| Board | What it shows |
+|---|---|
+| **Search** | **All** active opportunities — no fit-score filter. Fit scores are still shown as badges when available. |
+| **Recommended** (and the dashboard's Recommended count) | Only opportunities with a fit score of **75 or above**, i.e. filtered against the user's profile (preferred role type, locations, skills/keywords, education, experience, interests). |
+
+Recommendations are recomputed whenever the agent pipeline runs (from **Scan Jobs** in Search or the scheduler). With an incomplete profile every score stays low, so Recommended stays empty until the profile has skills or preferred roles.
 
 **Priority tiers:**
 
@@ -253,7 +285,7 @@ Skills are aggregated across all profile categories (languages, frameworks, data
 
 Sources without an explicit deadline default to a 30-day window (`DEFAULT_DEADLINE_DAYS`).
 
-**Search filters:** keyword, opportunity type, location, work mode (Remote / Hybrid / On-site), priority tier, experience level, and minimum match percentage (75 / 80 / 90).
+**Search filters:** keyword, opportunity type, location, priority tier, and experience level.
 
 ---
 

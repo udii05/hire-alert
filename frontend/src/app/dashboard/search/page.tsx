@@ -193,7 +193,8 @@ export default function SearchPage() {
   async function handleSearch() {
     setIsSearching(true);
     try {
-      const params = new URLSearchParams({ limit: "50", excludeApplied: "true" });
+      // Search = every active opportunity (no fit-score filter, no applied filter).
+      const params = new URLSearchParams({ limit: "500" });
       if (searchQuery) params.set("search", searchQuery);
       if (typeFilter !== "ALL") params.set("type", typeFilter);
       if (locationFilter !== "ALL") params.set("location", locationFilter);
@@ -262,6 +263,8 @@ export default function SearchPage() {
   useEffect(() => {
     if (status === "authenticated") {
       setIsLoading(false);
+      // Load all opportunities as soon as the page opens.
+      handleSearch();
     } else if (status === "unauthenticated") {
       router.push("/auth/login");
     }
@@ -301,8 +304,10 @@ export default function SearchPage() {
           <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3 mb-4">
             <ShieldCheck className="h-4 w-4 text-primary mt-0.5 shrink-0" />
             <p className="text-xs text-muted-foreground">
-              Browse every active opportunity. Use the filters to narrow results, or check{" "}
-              <span className="font-semibold text-foreground">Recommended</span> for AI-curated matches.
+              Browse every active opportunity. Hit{" "}
+              <span className="font-semibold text-foreground">Scan Jobs</span> to run the AI agents and fetch
+              fresh listings — or check <span className="font-semibold text-foreground">Recommended</span> for
+              profile-matched picks.
             </p>
           </div>
 
@@ -443,11 +448,16 @@ export default function SearchPage() {
               </CardContent>
             </Card>
           ) : (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {searchResults.map((opp) => (
-                <OpportunityCard key={opp.id} opportunity={opp} onApply={handleApply} onReject={handleReject} onSave={handleSave} />
-              ))}
-            </div>
+            <>
+              <p className="text-xs text-muted-foreground mb-3">
+                {searchResults.length} {searchResults.length === 1 ? "opportunity" : "opportunities"}
+              </p>
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {searchResults.map((opp) => (
+                  <OpportunityCard key={opp.id} opportunity={opp} onApply={handleApply} onReject={handleReject} onSave={handleSave} />
+                ))}
+              </div>
+            </>
           )}
         </div>
       </div>

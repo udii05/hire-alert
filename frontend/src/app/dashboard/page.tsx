@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Briefcase,
   Clock,
-  RefreshCw,
   MapPin,
   Building2,
   Sparkles,
@@ -19,9 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { triggerRefreshAndWait } from "@/lib/refresh";
 import { Opportunity, ApplicationStatus, DashboardStats } from "@/lib/types";
 import { AgentBox } from "@/components/dashboard/agent-box";
 
@@ -53,17 +50,6 @@ const priorityLabel: Record<Priority, string> = {
   MEDIUM: "Medium Priority",
   LOW: "Low Priority",
 };
-
-function formatRelativeTime(timestamp: number): string {
-  const diff = Date.now() - timestamp;
-  if (diff < 30 * 1000) return "just now";
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins} min${mins > 1 ? "s" : ""} ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} hour${hours > 1 ? "s" : ""} ago`;
-  const days = Math.floor(hours / 24);
-  return `${days} day${days > 1 ? "s" : ""} ago`;
-}
 
 function OpportunityCard({ opportunity, onApply, onReject, onSave }: { opportunity: OpportunityWithApp; onApply?: (id: string) => void; onReject?: (id: string) => void; onSave?: (id: string) => void }) {
   const getTypeColor = (type: string) => {
@@ -192,7 +178,6 @@ export default function DashboardPage() {
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [stats, setStats] = useState<DashboardStats>({
     saved: 0,
     applied: 0,
@@ -207,8 +192,6 @@ export default function DashboardPage() {
   const [appliedOpportunities, setAppliedOpportunities] = useState<OpportunityWithApp[]>([]);
   const [rejectedOpportunities, setRejectedOpportunities] = useState<OpportunityWithApp[]>([]);
   const [profileData, setProfileData] = useState<any>(null);
-  const [lastRefreshedAt, setLastRefreshedAt] = useState<number | null>(null);
-  const [refreshLabel, setRefreshLabel] = useState("");
 
   const fetchRecommendedOpportunities = useCallback(async (category = "ALL") => {
     try {
@@ -295,7 +278,6 @@ export default function DashboardPage() {
         checkProfile(),
       ]);
       setIsLoading(false);
-      setLastRefreshedAt(Date.now());
     }
 
     if (status === "authenticated") {
@@ -304,38 +286,6 @@ export default function DashboardPage() {
       router.push("/auth/login");
     }
   }, [status, router, fetchRecommendedOpportunities, fetchStats, fetchAppliedOpportunities, fetchRejectedOpportunities]);
-
-  useEffect(() => {
-    if (lastRefreshedAt) {
-      const interval = setInterval(() => {
-        setRefreshLabel(formatRelativeTime(lastRefreshedAt));
-      }, 30000);
-      setRefreshLabel(formatRelativeTime(lastRefreshedAt));
-      return () => clearInterval(interval);
-    }
-  }, [lastRefreshedAt]);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    try {
-      const result = await triggerRefreshAndWait();
-      if (!result.ok) {
-        toast.error(result.message || "Could not start the AI agents");
-      }
-    } catch (error) {
-      console.error("Refresh failed:", error);
-      toast.error("Refresh failed");
-    }
-    await Promise.all([
-      fetchRecommendedOpportunities(),
-      fetchStats(),
-      fetchAppliedOpportunities(),
-      fetchRejectedOpportunities(),
-    ]);
-    setLastRefreshedAt(Date.now());
-    setIsRefreshing(false);
-    toast.success("Fresh opportunities fetched");
-  };
 
   if (status === "loading" || isLoading) {
     return (
@@ -363,23 +313,6 @@ export default function DashboardPage() {
           <p className="text-sm text-muted-foreground mt-3">
             Your AI-powered career command center
           </p>
-        </div>
-        <div className="flex items-center gap-3">
-          {lastRefreshedAt && (
-            <span className="text-xs text-muted-foreground hidden sm:block">
-              Refreshed {refreshLabel}
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="rounded-xl border-primary/20 text-primary hover:bg-primary/10"
-          >
-            <RefreshCw className={cn("h-4 w-4 mr-2", isRefreshing && "animate-spin")} />
-            {isRefreshing ? "Agents scanning..." : "Scan Jobs"}
-          </Button>
         </div>
       </div>
 

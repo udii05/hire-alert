@@ -8,7 +8,6 @@ import {
   CheckCircle,
   ExternalLink,
   XCircle,
-  RefreshCw,
   MapPin,
   Building2,
   Clock,
@@ -21,7 +20,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { triggerRefreshAndWait } from "@/lib/refresh";
 import { Opportunity, ApplicationStatus } from "@/lib/types";
 
 const MIN_FIT_SCORE = 75;
@@ -154,16 +152,13 @@ export default function RecommendedPage() {
   const router = useRouter();
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
   const [opportunities, setOpportunities] = useState<OpportunityWithApp[]>([]);
   const [profileIncomplete, setProfileIncomplete] = useState(false);
 
   const fetchRecommendedOpportunities = useCallback(async () => {
     try {
-      // Personalized recommendations need profile data (skills / preferred roles).
-      // Without it every fit score stays below the threshold — show all fresh
-      // active opportunities instead of an empty page.
-      let fallback = false;
+      // Check whether the profile has matching data (skills / preferred roles),
+      // only used to show a helpful hint in the empty state.
       try {
         const pRes = await fetch("/api/profile");
         if (pRes.ok) {
@@ -174,17 +169,15 @@ export default function RecommendedPage() {
               ((Array.isArray(p.skills) && p.skills.length > 0) ||
                 (Array.isArray(p.preferredRoles) && p.preferredRoles.length > 0))
           );
-          fallback = !hasProfileData;
-          setProfileIncomplete(fallback);
+          setProfileIncomplete(!hasProfileData);
         }
       } catch {
-        // ignore profile check errors and use the default query
+        // ignore profile check errors; recommendations still load
       }
 
-      const url = fallback
-        ? "/api/opportunities?limit=20"
-        : `/api/opportunities?minFitScore=${MIN_FIT_SCORE}&limit=20`;
-      const res = await fetch(url);
+      // Recommended = profile-filtered only (agent fit score >= 75).
+      // Run Scan Jobs in the Search tab to refresh scores against your profile.
+      const res = await fetch(`/api/opportunities?minFitScore=${MIN_FIT_SCORE}&limit=20`);
       if (res.ok) {
         const data = await res.json();
         setOpportunities(data.opportunities || []);
@@ -202,24 +195,6 @@ export default function RecommendedPage() {
       router.push("/auth/login");
     }
   }, [status, router, fetchRecommendedOpportunities]);
-
-  const handleRefresh = async () => {
-    setIsRefreshing(true);
-    try {
-      const result = await triggerRefreshAndWait();
-      if (!result.ok) {
-        toast.error(result.message || "Could not start the AI agents");
-      } else {
-        await fetchRecommendedOpportunities();
-        toast.success("Fresh opportunities fetched");
-      }
-    } catch (error) {
-      console.error("Failed to trigger refresh:", error);
-      toast.error("Refresh failed");
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
 
   async function handleApply(opportunityId: string) {
     try {
@@ -283,9 +258,7 @@ export default function RecommendedPage() {
         <div>
           <h1 className="text-2xl font-bold font-heading tracking-tight">Recommended For You</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            {profileIncomplete
-              ? "Fresh opportunities — complete your profile to get AI-curated matches"
-              : `AI-curated opportunities with >=${MIN_FIT_SCORE}% profile match`}
+            AI-curated opportunities with {">="}{MIN_FIT_SCORE}% profile match
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -293,16 +266,6 @@ export default function RecommendedPage() {
             <Target className="h-3 w-3 mr-1" />
             {opportunities.length} matches
           </Badge>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="rounded-xl border-primary/20 text-primary hover:bg-primary/10"
-          >
-            <RefreshCw className={cn("h-4 w-4 mr-2", isRefreshing && "animate-spin")} />
-            {isRefreshing ? "Agents scanning..." : "Scan Jobs"}
-          </Button>
         </div>
       </div>
 
@@ -310,9 +273,10 @@ export default function RecommendedPage() {
         <div className="flex items-start gap-3 rounded-xl border border-primary/25 bg-primary/5 p-3">
           <Sparkles className="h-4 w-4 text-primary mt-0.5 shrink-0" />
           <p className="text-xs text-muted-foreground">
-            Your profile has no skills or preferred roles yet, so fit scores are low. Showing all fresh
-            opportunities — complete your profile to unlock personalized {">="}
-            {MIN_FIT_SCORE}% matches.
+            Recommended filters opportunities by your profile (skills, preferred roles, locations, keywords).
+            Complete your profile, then run{" "}
+            <span className="font-semibold text-foreground">Scan Jobs</span> in the Search tab to refresh
+            your matches.
           </p>
         </div>
       )}
@@ -325,7 +289,9 @@ export default function RecommendedPage() {
             </div>
             <p className="font-medium text-foreground">No recommendations yet</p>
             <p className="text-sm text-muted-foreground mt-1">
-              Make sure your profile is complete and click Scan Jobs to run the AI agents
+              {profileIncomplete
+                ? "Complete your profile, then run Scan Jobs from the Search tab to refresh recommendations."
+                : "Run Scan Jobs from the Search tab to refresh matches against your profile."}
             </p>
           </CardContent>
         </Card>
